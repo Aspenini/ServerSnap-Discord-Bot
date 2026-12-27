@@ -9,9 +9,7 @@ const TOKEN_FILENAME: &str = "serversnap.token";
 /// self-contained and portable.
 pub fn token_path() -> Result<PathBuf> {
     let exe = std::env::current_exe().context("locating the executable")?;
-    let dir = exe
-        .parent()
-        .context("executable has no parent directory")?;
+    let dir = exe.parent().context("executable has no parent directory")?;
     Ok(dir.join(TOKEN_FILENAME))
 }
 
@@ -35,44 +33,52 @@ pub fn prompt_token() -> Result<String> {
     Ok(token.trim().to_string())
 }
 
-/// Writes the token next to the executable, restricting permissions to the
-/// current user where the platform allows it.
+/// Writes the token next to the executable, readable only by the current user
+/// where the platform allows it.
 pub fn save_token(token: &str) -> Result<PathBuf> {
     let path = token_path()?;
-    std::fs::write(&path, token).with_context(|| format!("writing {}", path.display()))?;
-    harden_permissions(&path)?;
+    write_private(&path, token).with_context(|| format!("writing {}", path.display()))?;
     Ok(path)
 }
 
 #[cfg(unix)]
-fn harden_permissions(path: &Path) -> Result<()> {
-    use std::os::unix::fs::PermissionsExt;
-    let mut perms = std::fs::metadata(path)?.permissions();
-    perms.set_mode(0o600);
-    std::fs::set_permissions(path, perms)?;
-    Ok(())
+fn write_private(path: &Path, contents: &str) -> io::Result<()> {
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    // `mode` only applies to a new file, so tighten an existing one as well
+    // before the secret goes in.
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(path)?;
+    file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+    file.write_all(contents.as_bytes())
 }
 
 #[cfg(not(unix))]
-fn harden_permissions(_path: &Path) -> Result<()> {
-    Ok(())
+fn write_private(path: &Path, contents: &str) -> io::Result<()> {
+    std::fs::write(path, contents)
 }
 
-/// Simple `[Y/n]` / `[y/N]` confirmation prompt.
-pub fn ask_yes_no(question: &str, default_yes: bool) -> Result<bool> {
-    let hint = if default_yes { "[Y/n]" } else { "[y/N]" };
-    print!("{question} {hint} ");
-    io::stdout().flush().ok();
+/// Asks a `[Y/n]` question until it gets a clear answer. Pressing Enter means
+/// yes; the input ending means no.
+pub fn confirm(question: &str) -> Result<bool> {
+    loop {
+        print!("{question} [Y/n] ");
+        io::stdout().flush().ok();
 
-    let mut line = String::new();
-    io::stdin()
-        .read_line(&mut line)
-        .context("reading from terminal")?;
-
-    Ok(match line.trim().to_ascii_lowercase().as_str() {
-        "" => default_yes,
-        "y" | "yes" => true,
-        "n" | "no" => false,
-        _ => default_yes,
-    })
+        let mut line = String::new();
+        let read = io::stdin()
+            .read_line(&mut line)
+            .context("reading from terminal")?;
+        if read == 0 {
+            return Ok(false);
+        }
+        match line.trim().to_ascii_lowercase().as_str() {
+            "" | "y" | "yes" => return Ok(true),
+            "n" | "no" => return Ok(false),
+            _ => println!("Please answer y or n."),
+        }
+    }
 }

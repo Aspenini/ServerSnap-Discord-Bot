@@ -1,0 +1,12 @@
+[package]
+name = "xtask"
+version = "0.0.0"
+edition = "2024"
+# Required by the zip crate; ServerSnap itself builds with older versions.
+rust-version = "1.89"
+publish = false
+
+[dependencies]
+anyhow = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+zip = { version = "9", default-features = false, features = ["chrono", "deflate-flate2-zlib-rs"] }

@@ -1,3 +1,8 @@
+[workspace]
+members = ["xtask"]
+# Plain `cargo build`, `run` and `test` are about the app only.
+default-members = ["."]
+
 [package]
 name = "serversnap"
 version = "0.1.0"
@@ -11,13 +16,17 @@ name = "serversnap"
 path = "src/main.rs"
 
 [dependencies]
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "time", "fs", "sync"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time", "fs", "io-util"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
 futures = "0.3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 anyhow = "1"
 rpassword = "7"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["net"] }
+tempfile = "3"
 
 [profile.release]
 lto = "thin"
